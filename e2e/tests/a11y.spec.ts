@@ -32,7 +32,26 @@ function formatViolations(violations: AxeViolation[]): string {
     .join('\n\n');
 }
 
+/**
+ * Attend la fin des animations FINIES de la page. La feuille modale du socle
+ * entre en fondu (`dwc-rise`, 0,22 s) et Playwright la juge visible dès le
+ * début : axe lancé pendant ce fondu mesure une couleur de passage (relevé en
+ * CI le 19/12/2026 : #cac9c0 au lieu du fond amber-50, 3,85:1). Les animations
+ * sans fin sont laissées de côté : leur `finished` n'arrive jamais.
+ */
+async function finirAnimations(page: Page): Promise<void> {
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter(a => a.effect?.getComputedTiming().iterations !== Infinity)
+        .map(a => a.finished.catch(() => undefined))
+    )
+  );
+}
+
 async function expectNoA11yViolations(page: Page): Promise<void> {
+  await finirAnimations(page);
   const results = await new AxeBuilder({ page }).withTags(TAGS).analyze();
   const violations = results.violations as AxeViolation[];
   expect(
